@@ -1,0 +1,1101 @@
+import React, { useState, useEffect } from 'react';
+import { Plus, Edit2, Trash2, Clock, Calendar, Users, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react';
+
+const EmployeeScheduleManager = () => {
+  const [employees, setEmployees] = useState([
+    { id: 1, name: 'João Silva', position: 'Vendedor', weeklyHours: 40 },
+    { id: 2, name: 'Maria Santos', position: 'Gerente', weeklyHours: 44 },
+    { id: 3, name: 'Pedro Costa', position: 'Caixa', weeklyHours: 36 }
+  ]);
+
+  const [schedules, setSchedules] = useState({
+    1: {
+      monday: { start: '09:00', end: '17:00', dayOff: false },
+      tuesday: { start: '09:00', end: '17:00', dayOff: false },
+      wednesday: { start: '09:00', end: '17:00', dayOff: false },
+      thursday: { start: '09:00', end: '17:00', dayOff: false },
+      friday: { start: '09:00', end: '17:00', dayOff: false },
+      saturday: { start: '09:00', end: '13:00', dayOff: false },
+      sunday: { start: '', end: '', dayOff: true }
+    },
+    2: {
+      monday: { start: '08:00', end: '18:00', dayOff: false },
+      tuesday: { start: '08:00', end: '18:00', dayOff: false },
+      wednesday: { start: '', end: '', dayOff: true },
+      thursday: { start: '08:00', end: '18:00', dayOff: false },
+      friday: { start: '08:00', end: '18:00', dayOff: false },
+      saturday: { start: '08:00', end: '14:00', dayOff: false },
+      sunday: { start: '', end: '', dayOff: true }
+    },
+    3: {
+      monday: { start: '14:00', end: '22:00', dayOff: false },
+      tuesday: { start: '14:00', end: '22:00', dayOff: false },
+      wednesday: { start: '14:00', end: '22:00', dayOff: false },
+      thursday: { start: '14:00', end: '22:00', dayOff: false },
+      friday: { start: '', end: '', dayOff: true },
+      saturday: { start: '09:00', end: '17:00', dayOff: false },
+      sunday: { start: '', end: '', dayOff: true }
+    }
+  });
+
+  const [currentView, setCurrentView] = useState('overview');
+  const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const [showEmployeeForm, setShowEmployeeForm] = useState(false);
+  const [employeeForm, setEmployeeForm] = useState({ name: '', position: '', weeklyHours: 40 });
+  const [showEditForm, setShowEditForm] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [employeeToDelete, setEmployeeToDelete] = useState(null);
+  
+  // Estado para controle de data
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  
+  // Estado para status especiais (férias, baixas, etc)
+  const [employeeStatus, setEmployeeStatus] = useState({});
+
+  const daysOfWeek = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const dayNames = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+  const months = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+
+  const statusTypes = {
+    work: { label: 'Trabalho', color: 'bg-blue-50 text-blue-800 border-blue-200' },
+    dayoff: { label: 'Folga', color: 'bg-red-100 text-red-800 border-red-200' },
+    vacation: { label: 'Férias', color: 'bg-green-100 text-green-800 border-green-200' },
+    sick: { label: 'Baixa Médica', color: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
+    personal: { label: 'Falta Pessoal', color: 'bg-purple-100 text-purple-800 border-purple-200' },
+    training: { label: 'Formação', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' }
+  };
+
+  // Inicializar selectedEmployee com o primeiro colaborador disponível
+  useEffect(() => {
+    if (employees.length > 0 && !selectedEmployee) {
+      setSelectedEmployee(employees[0].id);
+    }
+  }, [employees, selectedEmployee]);
+
+  const calculateWeeklyHours = (employeeId) => {
+    const schedule = schedules[employeeId];
+    if (!schedule) return 0;
+
+    let totalHours = 0;
+    daysOfWeek.forEach(day => {
+      if (!schedule[day].dayOff && schedule[day].start && schedule[day].end) {
+        const start = new Date(`1970-01-01T${schedule[day].start}:00`);
+        const end = new Date(`1970-01-01T${schedule[day].end}:00`);
+        const diff = (end - start) / (1000 * 60 * 60);
+        totalHours += diff;
+      }
+    });
+    return totalHours;
+  };
+
+  const getHoursStatus = (worked, expected) => {
+    const difference = worked - expected;
+    if (difference > 4) return { status: 'overtime-high', color: 'bg-red-100 text-red-800', label: 'Muitas horas extras' };
+    if (difference > 0) return { status: 'overtime', color: 'bg-orange-100 text-orange-800', label: 'Horas extras' };
+    if (difference < -4) return { status: 'under-low', color: 'bg-gray-100 text-gray-800', label: 'Muito abaixo' };
+    if (difference < 0) return { status: 'under', color: 'bg-yellow-100 text-yellow-800', label: 'Abaixo do esperado' };
+    return { status: 'normal', color: 'bg-green-100 text-green-800', label: 'Normal' };
+  };
+
+  const getDaysInMonth = (date) => {
+    return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  };
+
+  const getFirstDayOfMonth = (date) => {
+    const firstDay = new Date(date.getFullYear(), date.getMonth(), 1).getDay();
+    return firstDay === 0 ? 6 : firstDay - 1; // Ajusta para segunda = 0
+  };
+
+  const getEmployeeStatusForDate = (employeeId, date) => {
+    const dateKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    return employeeStatus[employeeId]?.[dateKey] || null;
+  };
+
+  const setEmployeeStatusForDate = (employeeId, date, status) => {
+    const dateKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    setEmployeeStatus(prev => ({
+      ...prev,
+      [employeeId]: {
+        ...prev[employeeId],
+        [dateKey]: status
+      }
+    }));
+  };
+
+  const addEmployee = () => {
+    if (employeeForm.name && employeeForm.position) {
+      const newId = Math.max(...employees.map(e => e.id)) + 1;
+      const newEmployee = {
+        id: newId,
+        ...employeeForm,
+        weeklyHours: parseInt(employeeForm.weeklyHours)
+      };
+      setEmployees([...employees, newEmployee]);
+      
+      // Initialize empty schedule with proper structure
+      setSchedules(prev => ({
+        ...prev,
+        [newId]: daysOfWeek.reduce((acc, day) => ({
+          ...acc,
+          [day]: { start: '', end: '', dayOff: true }
+        }), {})
+      }));
+      
+      setEmployeeForm({ name: '', position: '', weeklyHours: 40 });
+      setShowEmployeeForm(false);
+    }
+  };
+
+  const editEmployee = (employee) => {
+    setEditingEmployee({
+      id: employee.id,
+      name: employee.name,
+      position: employee.position,
+      weeklyHours: employee.weeklyHours
+    });
+    setShowEditForm(true);
+  };
+
+  const updateEmployee = () => {
+    if (editingEmployee.name && editingEmployee.position) {
+      setEmployees(employees.map(emp => 
+        emp.id === editingEmployee.id 
+          ? { 
+              ...emp, 
+              name: editingEmployee.name, 
+              position: editingEmployee.position, 
+              weeklyHours: parseInt(editingEmployee.weeklyHours) 
+            }
+          : emp
+      ));
+      setShowEditForm(false);
+      setEditingEmployee(null);
+    }
+  };
+
+  const confirmDeleteEmployee = (employee) => {
+    setEmployeeToDelete(employee);
+    setShowDeleteConfirm(true);
+  };
+
+  const deleteEmployee = () => {
+    if (employeeToDelete) {
+      setEmployees(employees.filter(e => e.id !== employeeToDelete.id));
+      const newSchedules = { ...schedules };
+      delete newSchedules[employeeToDelete.id];
+      setSchedules(newSchedules);
+      
+      // Se o colaborador excluído estava selecionado, selecionar outro
+      if (selectedEmployee === employeeToDelete.id) {
+        const remainingEmployees = employees.filter(e => e.id !== employeeToDelete.id);
+        setSelectedEmployee(remainingEmployees.length > 0 ? remainingEmployees[0].id : null);
+      }
+    }
+    setShowDeleteConfirm(false);
+    setEmployeeToDelete(null);
+  };
+
+  // Função corrigida para atualizar horários
+  const updateSchedule = (employeeId, day, field, value) => {
+    setSchedules(prev => {
+      // Garantir que o objeto do colaborador existe
+      if (!prev[employeeId]) {
+        prev[employeeId] = daysOfWeek.reduce((acc, d) => ({
+          ...acc,
+          [d]: { start: '', end: '', dayOff: true }
+        }), {});
+      }
+      
+      // Garantir que o objeto do dia existe
+      if (!prev[employeeId][day]) {
+        prev[employeeId][day] = { start: '', end: '', dayOff: true };
+      }
+
+      const newSchedules = {
+        ...prev,
+        [employeeId]: {
+          ...prev[employeeId],
+          [day]: {
+            ...prev[employeeId][day],
+            [field]: value,
+            // Se marcar como folga, limpar horários
+            ...(field === 'dayOff' && value ? { start: '', end: '' } : {})
+          }
+        }
+      };
+      
+      return newSchedules;
+    });
+  };
+
+  const changeMonth = (direction) => {
+    setSelectedDate(prev => {
+      const newDate = new Date(prev);
+      newDate.setMonth(prev.getMonth() + direction);
+      return newDate;
+    });
+  };
+
+  const changeYear = (direction) => {
+    setSelectedDate(prev => {
+      const newDate = new Date(prev);
+      newDate.setFullYear(prev.getFullYear() + direction);
+      return newDate;
+    });
+  };
+
+  const exportToPDF = () => {
+    const monthName = months[selectedDate.getMonth()];
+    const year = selectedDate.getFullYear();
+    
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Horários ${monthName} ${year}</title>
+          <style>
+            body { font-family: Arial, sans-serif; margin: 20px; }
+            .header { text-align: center; margin-bottom: 30px; }
+            .calendar { width: 100%; border-collapse: collapse; }
+            .calendar th, .calendar td { border: 1px solid #ddd; padding: 8px; text-align: left; vertical-align: top; }
+            .calendar th { background-color: #f5f5f5; font-weight: bold; text-align: center; }
+            .day-number { font-weight: bold; margin-bottom: 5px; }
+            .employee-item { font-size: 11px; margin: 2px 0; padding: 2px 4px; border-radius: 3px; }
+            .work { background-color: #dbeafe; color: #1e40af; }
+            .dayoff { background-color: #fee2e2; color: #dc2626; }
+            .vacation { background-color: #dcfce7; color: #16a34a; }
+            .sick { background-color: #fef3c7; color: #d97706; }
+            .personal { background-color: #f3e8ff; color: #9333ea; }
+            .training { background-color: #e0e7ff; color: #4f46e5; }
+            @media print {
+              body { margin: 0; }
+              .no-print { display: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>Escala de Horários - ${monthName} ${year}</h1>
+            <p>Gerado em ${new Date().toLocaleDateString('pt-BR')}</p>
+          </div>
+          ${generateCalendarHTML()}
+          <button class="no-print" onclick="window.print()" style="margin-top: 20px; padding: 10px 20px; background: #3b82f6; color: white; border: none; border-radius: 5px; cursor: pointer;">Imprimir PDF</button>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
+  const generateCalendarHTML = () => {
+    const daysInMonth = getDaysInMonth(selectedDate);
+    const firstDayOfMonth = getFirstDayOfMonth(selectedDate);
+    let html = '<table class="calendar"><thead><tr>';
+    
+    dayNames.forEach(day => {
+      html += `<th>${day}</th>`;
+    });
+    html += '</tr></thead><tbody>';
+
+    let currentDay = 1;
+    const totalCells = Math.ceil((firstDayOfMonth + daysInMonth) / 7) * 7;
+
+    for (let i = 0; i < totalCells; i++) {
+      if (i % 7 === 0) html += '<tr>';
+      
+      if (i < firstDayOfMonth || currentDay > daysInMonth) {
+        html += '<td style="height: 100px;"></td>';
+      } else {
+        const date = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), currentDay);
+        const dayOfWeek = date.getDay();
+        const dayName = daysOfWeek[dayOfWeek === 0 ? 6 : dayOfWeek - 1];
+        
+        html += `<td style="height: 100px;"><div class="day-number">${currentDay}</div>`;
+        
+        employees.forEach(employee => {
+          const status = getEmployeeStatusForDate(employee.id, date);
+          const daySchedule = schedules[employee.id]?.[dayName];
+          
+          if (status && status !== 'work') {
+            const statusInfo = statusTypes[status];
+            html += `<div class="employee-item ${status}">${employee.name.split(' ')[0]} - ${statusInfo.label}</div>`;
+          } else if (daySchedule?.dayOff) {
+            html += `<div class="employee-item dayoff">${employee.name.split(' ')[0]} - Folga</div>`;
+          } else if (daySchedule?.start && daySchedule?.end) {
+            html += `<div class="employee-item work">${employee.name.split(' ')[0]} - ${daySchedule.start}-${daySchedule.end}</div>`;
+          }
+        });
+        
+        html += '</td>';
+        currentDay++;
+      }
+      
+      if (i % 7 === 6) html += '</tr>';
+    }
+    
+    html += '</tbody></table>';
+    return html;
+  };
+
+  const OverviewTab = () => (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
+          <div className="flex items-center gap-3">
+            <Users className="h-8 w-8 text-blue-600" />
+            <div>
+              <p className="text-sm text-blue-600 font-medium">Total Colaboradores</p>
+              <p className="text-2xl font-bold text-blue-800">{employees.length}</p>
+            </div>
+          </div>
+        </div>
+        
+        <div className="bg-green-50 p-4 rounded-lg border border-green-200">
+          <div className="flex items-center gap-3">
+            <Clock className="h-8 w-8 text-green-600" />
+            <div>
+              <p className="text-sm text-green-600 font-medium">Horas Semanais Totais</p>
+              <p className="text-2xl font-bold text-green-800">
+                {employees.reduce((acc, emp) => acc + calculateWeeklyHours(emp.id), 0)}h
+              </p>
+            </div>
+          </div>
+        </div>
+        
+        <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
+          <div className="flex items-center gap-3">
+            <BarChart3 className="h-8 w-8 text-purple-600" />
+            <div>
+              <p className="text-sm text-purple-600 font-medium">Média por Colaborador</p>
+              <p className="text-2xl font-bold text-purple-800">
+                {employees.length > 0 ? Math.round(employees.reduce((acc, emp) => acc + calculateWeeklyHours(emp.id), 0) / employees.length) : 0}h
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Legenda de Cores */}
+      <div className="bg-white rounded-lg border shadow-sm p-4">
+        <h3 className="text-lg font-semibold mb-3">Legenda de Status</h3>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 bg-green-100 border border-green-200 rounded"></div>
+            <span className="text-sm text-gray-700">Normal</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 bg-orange-100 border border-orange-200 rounded"></div>
+            <span className="text-sm text-gray-700">Horas Extras</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 bg-red-100 border border-red-200 rounded"></div>
+            <span className="text-sm text-gray-700">Muitas Extras (+4h)</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 bg-yellow-100 border border-yellow-200 rounded"></div>
+            <span className="text-sm text-gray-700">Abaixo Esperado</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 bg-gray-100 border border-gray-200 rounded"></div>
+            <span className="text-sm text-gray-700">Muito Abaixo (-4h)</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-lg border shadow-sm">
+        <div className="p-4 border-b">
+          <h3 className="text-lg font-semibold">Resumo dos Colaboradores</h3>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-700">Nome</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-700">Cargo</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-700">Horas Programadas</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-700">Horas Trabalhadas</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-700">Status</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-700">Folgas/Semana</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-700">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {employees.map(employee => {
+                const workedHours = calculateWeeklyHours(employee.id);
+                const daysOff = schedules[employee.id] ? 
+                  daysOfWeek.filter(day => schedules[employee.id][day]?.dayOff).length : 0;
+                const status = getHoursStatus(workedHours, employee.weeklyHours);
+                
+                return (
+                  <tr key={employee.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3 text-sm font-medium text-gray-900">{employee.name}</td>
+                    <td className="px-4 py-3 text-sm text-gray-600">{employee.position}</td>
+                    <td className="px-4 py-3 text-sm text-gray-600">{employee.weeklyHours}h</td>
+                    <td className="px-4 py-3 text-sm font-medium">{workedHours}h</td>
+                    <td className="px-4 py-3 text-sm">
+                      <span className={`inline-block px-2 py-1 rounded-full text-xs font-medium ${status.color}`}>
+                        {status.label}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-gray-600">
+                      <span className="inline-block px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">
+                        {daysOff} dias
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-sm">
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => editEmployee(employee)}
+                          className="text-green-600 hover:text-green-800 p-1"
+                          title="Editar Colaborador"
+                        >
+                          <Edit2 className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSelectedEmployee(employee.id);
+                            setCurrentView('schedule');
+                          }}
+                          className="text-blue-600 hover:text-blue-800 p-1"
+                          title="Editar Horários"
+                        >
+                          <Clock className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => confirmDeleteEmployee(employee)}
+                          className="text-red-600 hover:text-red-800 p-1"
+                          title="Excluir Colaborador"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+
+  const ScheduleTab = () => {
+    const employee = selectedEmployee ? employees.find(e => e.id === selectedEmployee) : null;
+    const employeeSchedule = employee ? (schedules[employee.id] || {}) : {};
+
+    // Se não há colaboradores, mostrar mensagem
+    if (employees.length === 0) {
+      return (
+        <div className="text-center py-12">
+          <Clock className="mx-auto h-12 w-12 text-gray-400" />
+          <h3 className="mt-2 text-sm font-medium text-gray-900">Nenhum colaborador</h3>
+          <p className="mt-1 text-sm text-gray-500">Adicione colaboradores para começar a definir horários.</p>
+        </div>
+      );
+    }
+
+    // Se não há colaborador selecionado, mostrar mensagem
+    if (!employee) {
+      return (
+        <div className="text-center py-12">
+          <Clock className="mx-auto h-12 w-12 text-gray-400" />
+          <h3 className="mt-2 text-sm font-medium text-gray-900">Selecione um colaborador</h3>
+          <p className="mt-1 text-sm text-gray-500">Escolha um colaborador para editar os horários.</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-semibold">Editar Horários</h3>
+            <p className="text-gray-600">Defina os horários de trabalho e folgas</p>
+          </div>
+          <select
+            value={employee?.id || ''}
+            onChange={(e) => setSelectedEmployee(parseInt(e.target.value))}
+            className="px-3 py-2 border border-gray-300 rounded-md"
+          >
+            {employees.map(emp => (
+              <option key={emp.id} value={emp.id}>{emp.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="bg-white rounded-lg border shadow-sm p-6">
+          <div className="mb-4">
+            <h4 className="font-semibold text-lg">{employee.name} - {employee.position}</h4>
+            <div className="flex items-center gap-4 mt-2">
+              <p className="text-gray-600">
+                Horas programadas: {employee.weeklyHours}h
+              </p>
+              <p className="text-gray-600">
+                Horas trabalhadas: {calculateWeeklyHours(employee.id)}h
+              </p>
+              <span className={`inline-block px-2 py-1 rounded-full text-xs font-medium ${getHoursStatus(calculateWeeklyHours(employee.id), employee.weeklyHours).color}`}>
+                {getHoursStatus(calculateWeeklyHours(employee.id), employee.weeklyHours).label}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid gap-4">
+            {daysOfWeek.map((day, index) => {
+              // Garantir que existe um objeto para o dia
+              const daySchedule = employeeSchedule[day] || { start: '', end: '', dayOff: true };
+              
+              return (
+                <div key={day} className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg">
+                  <div className="w-20 font-medium text-gray-700">
+                    {dayNames[index]}
+                  </div>
+                  
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={daySchedule.dayOff}
+                      onChange={(e) => updateSchedule(employee.id, day, 'dayOff', e.target.checked)}
+                      className="rounded"
+                    />
+                    <span className="text-sm text-red-600 font-medium">Folga</span>
+                  </label>
+
+                  {!daySchedule.dayOff && (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <label className="text-sm text-gray-600">Entrada:</label>
+                        <input
+                          type="time"
+                          value={daySchedule.start || ''}
+                          onChange={(e) => updateSchedule(employee.id, day, 'start', e.target.value)}
+                          className="px-2 py-1 border border-gray-300 rounded text-sm"
+                        />
+                      </div>
+                      
+                      <div className="flex items-center gap-2">
+                        <label className="text-sm text-gray-600">Saída:</label>
+                        <input
+                          type="time"
+                          value={daySchedule.end || ''}
+                          onChange={(e) => updateSchedule(employee.id, day, 'end', e.target.value)}
+                          className="px-2 py-1 border border-gray-300 rounded text-sm"
+                        />
+                      </div>
+
+                      {daySchedule.start && daySchedule.end && (
+                        <div className="text-sm font-medium text-blue-600">
+                          {Math.round(((new Date(`1970-01-01T${daySchedule.end}:00`) - new Date(`1970-01-01T${daySchedule.start}:00`)) / (1000 * 60 * 60)) * 10) / 10}h
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const WeeklyViewTab = () => (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h3 className="text-lg font-semibold">Visão Semanal</h3>
+        <div className="text-sm text-gray-600">
+          Padrão semanal - Todos os colaboradores
+        </div>
+      </div>
+
+      <div className="bg-white rounded-lg border shadow-sm overflow-x-auto">
+        <table className="w-full min-w-[800px]">
+          <thead className="bg-gray-50">
+            <tr>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-700 sticky left-0 bg-gray-50">
+                Colaborador
+              </th>
+              {dayNames.map(day => (
+                <th key={day} className="px-4 py-3 text-center text-sm font-medium text-gray-700">
+                  {day}
+                </th>
+              ))}
+              <th className="px-4 py-3 text-center text-sm font-medium text-gray-700">
+                Total
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-200">
+            {employees.map(employee => {
+              const workedHours = calculateWeeklyHours(employee.id);
+              const status = getHoursStatus(workedHours, employee.weeklyHours);
+              
+              return (
+                <tr key={employee.id} className="hover:bg-gray-50">
+                  <td className="px-4 py-3 text-sm font-medium text-gray-900 sticky left-0 bg-white">
+                    <div>
+                      <div>{employee.name}</div>
+                      <div className="text-xs text-gray-500">{employee.position}</div>
+                    </div>
+                  </td>
+                  {daysOfWeek.map(day => {
+                    const daySchedule = schedules[employee.id]?.[day];
+                    return (
+                      <td key={day} className="px-4 py-3 text-center text-sm">
+                        {daySchedule?.dayOff ? (
+                          <span className="inline-block px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs font-medium">
+                            Folga
+                          </span>
+                        ) : daySchedule?.start && daySchedule?.end ? (
+                          <div className="text-xs">
+                            <div className="font-medium">{daySchedule.start} - {daySchedule.end}</div>
+                            <div className="text-blue-600 font-medium">
+                              {Math.round(((new Date(`1970-01-01T${daySchedule.end}:00`) - new Date(`1970-01-01T${daySchedule.start}:00`)) / (1000 * 60 * 60)) * 10) / 10}h
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-gray-400">-</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className="px-4 py-3 text-center text-sm">
+                    <div className="flex flex-col items-center gap-1">
+                      <span className="font-medium">{workedHours}h</span>
+                      <span className={`inline-block px-2 py-1 rounded-full text-xs font-medium ${status.color}`}>
+                        {status.status === 'normal' ? '✓' : status.status.includes('overtime') ? '↑' : '↓'}
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  const MonthlyViewTab = () => {
+    const daysInMonth = getDaysInMonth(selectedDate);
+    const firstDayOfMonth = getFirstDayOfMonth(selectedDate);
+    const calendarDays = [];
+
+    // Dias vazios no início
+    for (let i = 0; i < firstDayOfMonth; i++) {
+      calendarDays.push(null);
+    }
+
+    // Dias do mês
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), day);
+      const dayOfWeek = date.getDay();
+      const dayName = daysOfWeek[dayOfWeek === 0 ? 6 : dayOfWeek - 1];
+      calendarDays.push({ day, dayName, date });
+    }
+
+    return (
+      <div className="space-y-6">
+        {/* Controles de navegação */}
+        <div className="bg-white rounded-lg border shadow-sm p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => changeMonth(-1)}
+                  className="p-1 text-gray-600 hover:text-gray-800"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <h3 className="text-lg font-semibold min-w-[120px] text-center">
+                  {months[selectedDate.getMonth()]}
+                </h3>
+                <button
+                  onClick={() => changeMonth(1)}
+                  className="p-1 text-gray-600 hover:text-gray-800"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </div>
+              
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => changeYear(-1)}
+                  className="p-1 text-gray-600 hover:text-gray-800"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <h3 className="text-lg font-semibold min-w-[60px] text-center">
+                  {selectedDate.getFullYear()}
+                </h3>
+                <button
+                  onClick={() => changeYear(1)}
+                  className="p-1 text-gray-600 hover:text-gray-800"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+            
+            <div className="flex gap-2">
+              <button
+                onClick={exportToPDF}
+                className="px-4 py-2 bg-green-600 text-white rounded-md text-sm hover:bg-green-700 flex items-center gap-2"
+              >
+                📄 Exportar PDF
+              </button>
+              <button
+                onClick={() => setSelectedDate(new Date())}
+                className="px-3 py-2 bg-blue-600 text-white rounded-md text-sm hover:bg-blue-700"
+              >
+                Hoje
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Legenda de Status */}
+        <div className="bg-white rounded-lg border shadow-sm p-4">
+          <h4 className="font-medium text-gray-900 mb-3">Legenda de Status</h4>
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+            {Object.entries(statusTypes).map(([key, status]) => (
+              <div key={key} className="flex items-center gap-2">
+                <div className={`w-4 h-4 rounded border ${status.color}`}></div>
+                <span className="text-sm text-gray-700">{status.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Calendário */}
+        <div className="bg-white rounded-lg border shadow-sm overflow-hidden" id="monthly-calendar">
+          <div className="grid grid-cols-7 gap-0 border-b">
+            {dayNames.map(day => (
+              <div key={day} className="p-3 bg-gray-50 text-center text-sm font-medium text-gray-700 border-r last:border-r-0">
+                {day}
+              </div>
+            ))}
+          </div>
+          
+          <div className="grid grid-cols-7 gap-0">
+            {calendarDays.map((calendarDay, index) => (
+              <div key={index} className="min-h-[120px] border-r border-b last:border-r-0 p-2 relative group">
+                {calendarDay && (
+                  <div>
+                    <div className="flex justify-between items-center mb-2">
+                      <div className="text-sm font-medium text-gray-900">
+                        {calendarDay.day}
+                      </div>
+                      <button
+                        onClick={() => alert('Funcionalidade de edição em desenvolvimento')}
+                        className="opacity-0 group-hover:opacity-100 text-blue-600 hover:text-blue-800 p-1 transition-opacity"
+                        title="Editar dia"
+                      >
+                        <Edit2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <div className="space-y-1">
+                      {employees.map(employee => {
+                        const status = getEmployeeStatusForDate(employee.id, calendarDay.date);
+                        const daySchedule = schedules[employee.id]?.[calendarDay.dayName];
+                        
+                        return (
+                          <div key={employee.id} className="text-xs">
+                            {status && status !== 'work' ? (
+                              <div 
+                                className={`px-1 py-0.5 rounded text-center font-medium border cursor-pointer ${statusTypes[status].color}`}
+                                onClick={() => alert('Funcionalidade de edição em desenvolvimento')}
+                                title="Clique para editar status"
+                              >
+                                {employee.name.split(' ')[0]} - {statusTypes[status].label}
+                              </div>
+                            ) : daySchedule?.dayOff ? (
+                              <div 
+                                className="bg-red-100 text-red-800 px-1 py-0.5 rounded text-center font-medium border border-red-200 cursor-pointer"
+                                onClick={() => alert('Funcionalidade de edição em desenvolvimento')}
+                                title="Clique para editar status"
+                              >
+                                {employee.name.split(' ')[0]} - Folga
+                              </div>
+                            ) : daySchedule?.start && daySchedule?.end ? (
+                              <div 
+                                className="bg-blue-50 text-blue-800 px-1 py-0.5 rounded border border-blue-200 cursor-pointer"
+                                onClick={() => alert('Funcionalidade de edição em desenvolvimento')}
+                                title="Clique para editar status"
+                              >
+                                <div className="font-medium">{employee.name.split(' ')[0]}</div>
+                                <div>{daySchedule.start}-{daySchedule.end}</div>
+                              </div>
+                            ) : (
+                              <div 
+                                className="bg-gray-100 text-gray-600 px-1 py-0.5 rounded text-center cursor-pointer border border-gray-200"
+                                onClick={() => alert('Funcionalidade de edição em desenvolvimento')}
+                                title="Clique para definir status"
+                              >
+                                {employee.name.split(' ')[0]} - Não definido
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-100">
+      <div className="bg-white shadow-sm border-b">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
+            <h1 className="text-xl font-bold text-gray-900">
+              Sistema de Gestão de Horários
+            </h1>
+            
+            <button
+              onClick={() => setShowEmployeeForm(true)}
+              className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+              Novo Colaborador
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="flex space-x-1 bg-gray-200 p-1 rounded-lg mb-6">
+          <button
+            onClick={() => setCurrentView('overview')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+              currentView === 'overview' 
+                ? 'bg-white text-gray-900 shadow-sm' 
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <BarChart3 className="h-4 w-4" />
+            Visão Geral
+          </button>
+          
+          <button
+            onClick={() => setCurrentView('schedule')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+              currentView === 'schedule' 
+                ? 'bg-white text-gray-900 shadow-sm' 
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <Clock className="h-4 w-4" />
+            Horários
+          </button>
+          
+          <button
+            onClick={() => setCurrentView('weekly')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+              currentView === 'weekly' 
+                ? 'bg-white text-gray-900 shadow-sm' 
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <Calendar className="h-4 w-4" />
+            Visão Semanal
+          </button>
+          
+          <button
+            onClick={() => setCurrentView('monthly')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+              currentView === 'monthly' 
+                ? 'bg-white text-gray-900 shadow-sm' 
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <Calendar className="h-4 w-4" />
+            Calendário Mensal
+          </button>
+        </div>
+
+        {currentView === 'overview' && <OverviewTab />}
+        {currentView === 'schedule' && <ScheduleTab />}
+        {currentView === 'weekly' && <WeeklyViewTab />}
+        {currentView === 'monthly' && <MonthlyViewTab />}
+      </div>
+
+      {/* Modal de Novo Colaborador */}
+      {showEmployeeForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-lg font-semibold mb-4">Novo Colaborador</h3>
+            
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nome</label>
+                <input
+                  type="text"
+                  value={employeeForm.name}
+                  onChange={(e) => setEmployeeForm(prev => ({ ...prev, name: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Nome completo"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
+                <input
+                  type="text"
+                  value={employeeForm.position}
+                  onChange={(e) => setEmployeeForm(prev => ({ ...prev, position: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Cargo/Função"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Horas Semanais</label>
+                <input
+                  type="number"
+                  value={employeeForm.weeklyHours}
+                  onChange={(e) => setEmployeeForm(prev => ({ ...prev, weeklyHours: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  min="1"
+                  max="60"
+                />
+              </div>
+            </div>
+            
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={addEmployee}
+                className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
+              >
+                Adicionar
+              </button>
+              <button
+                onClick={() => {
+                  setShowEmployeeForm(false);
+                  setEmployeeForm({ name: '', position: '', weeklyHours: 40 });
+                }}
+                className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-400 transition-colors"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Edição de Colaborador */}
+      {showEditForm && editingEmployee && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-lg font-semibold mb-4">Editar Colaborador</h3>
+            
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nome</label>
+                <input
+                  type="text"
+                  value={editingEmployee.name}
+                  onChange={(e) => setEditingEmployee(prev => ({ ...prev, name: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Nome completo"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
+                <input
+                  type="text"
+                  value={editingEmployee.position}
+                  onChange={(e) => setEditingEmployee(prev => ({ ...prev, position: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Cargo/Função"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Horas Semanais</label>
+                <input
+                  type="number"
+                  value={editingEmployee.weeklyHours}
+                  onChange={(e) => setEditingEmployee(prev => ({ ...prev, weeklyHours: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  min="1"
+                  max="60"
+                />
+              </div>
+            </div>
+            
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={updateEmployee}
+                className="flex-1 bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition-colors"
+              >
+                Salvar Alterações
+              </button>
+              <button
+                onClick={() => {
+                  setShowEditForm(false);
+                  setEditingEmployee(null);
+                }}
+                className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-400 transition-colors"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação de Exclusão */}
+      {showDeleteConfirm && employeeToDelete && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-lg font-semibold mb-4 text-red-700">Confirmar Exclusão</h3>
+            
+            <div className="mb-6">
+              <p className="text-gray-700 mb-2">
+                Tem certeza que deseja excluir o colaborador:
+              </p>
+              <div className="bg-gray-50 p-3 rounded-lg">
+                <p className="font-semibold text-gray-900">{employeeToDelete.name}</p>
+                <p className="text-sm text-gray-600">{employeeToDelete.position}</p>
+              </div>
+              <p className="text-sm text-red-600 mt-3">
+                ⚠️ Esta ação não pode ser desfeita. Todos os horários deste colaborador serão perdidos.
+              </p>
+            </div>
+            
+            <div className="flex gap-3">
+              <button
+                onClick={deleteEmployee}
+                className="flex-1 bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700 transition-colors font-medium"
+              >
+                Sim, Excluir
+              </button>
+              <button
+                onClick={() => {
+                  setShowDeleteConfirm(false);
+                  setEmployeeToDelete(null);
+                }}
+                className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-400 transition-colors"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default EmployeeScheduleManager;
